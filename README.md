@@ -29,4 +29,38 @@ estructura del proyecto mediante los siguientes objetivos.
 4. Garantizá una buena cobertura de tests. Actualizá las pruebas existentes para reflejar los cambios en la lógica de negocio e incorporá nuevos casos que validen el manejo de errores. Alcanzá la mayor cobertura posible.
 
 
+## Arquitectura
 
+El proyecto está organizado por capas; cada archivo tiene una responsabilidad única:
+
+- **Capa HTTP / presentación** (Express):
+  - `src/index.ts` — bootstrap del server, carga `.env`, cablea provider + handler en la ruta `GET /`.
+  - `src/handlers/metrics.ts` — handler HTTP: lee query, llama al provider, invoca el servicio de dominio, mapea errores conocidos a códigos de estado y serializa el JSON. No tiene lógica de negocio.
+
+- **Capa de dominio** (sin Express, puro TS):
+  - `src/services/metricsService.ts` — `getMeanUnitsSold`, `getCheapestBook`, `getBooksWrittenByAuthor` y `buildMetricsResponse`.
+  - `src/models/book.ts` — entidad de dominio `Book`.
+  - `src/models/metrics.ts` — `MetricsResponse` (contrato JSON del endpoint) y `ApiErrorResponse` (cuerpo de error).
+
+- **Capa de acceso a datos** (integración externa):
+  - `src/providers/books.ts` — contrato `BooksProvider` que consume el handler.
+  - `src/repositories/booksProvider.ts` — implementación real con `axios`, validación de shape y errores tipados (`BooksProviderNetworkError`, `BooksProviderHttpError`, `BooksProviderParseError`, `BooksProviderConfigError`).
+  - `src/repositories/mocks/booksProvider.ts` — provider en memoria para uso en tests/desarrollo.
+
+### Contrato de respuesta y errores del endpoint `GET /`
+
+- **200** → `MetricsResponse`
+  ```json
+  { "mean_units_sold": 0, "cheapest_book": { ... } | null, "books_written_by_author": [ ... ] }
+  ```
+- **502** → fallas del upstream (red, status no-2xx, body no parseable). `code` ∈ `BooksProviderNetworkError | BooksProviderHttpError | BooksProviderParseError`.
+- **500** → configuración faltante (`BooksProviderConfigError`) o error inesperado.
+
+  Cuerpo de error:
+  ```json
+  { "error": { "code": "BooksProviderHttpError", "message": "..." } }
+  ```
+
+### Configuración
+
+`BOOKS_API_URL` se lee desde `.env` (ver `.env.example`). En `index.ts` hay un fallback al endpoint público del MockAPI para que `npm start` funcione sin configuración previa.

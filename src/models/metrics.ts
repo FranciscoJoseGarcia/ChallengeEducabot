@@ -5,3 +5,10 @@ export type MetricsResponse = {
   cheapest_book: Book | null
   books_written_by_author: Book[]
 }
+
+export type ApiErrorResponse = {
+  error: {
+    code: string
+    message: string
+  }
+}
